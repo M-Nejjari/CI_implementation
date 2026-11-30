@@ -50,6 +50,7 @@ async def log_requests(request: Request, call_next):
     start = time.perf_counter()
     response = await call_next(request)
     duration_ms = (time.perf_counter() - start) * 1000
+    stats.record(response.status_code, duration_ms)
 
     logger.info(
         "%s %s %d %.1f ms",
@@ -83,6 +84,7 @@ def predict(reading: SensorReading) -> PredictionOut:
             detail="Modèle non chargé : lancez python -m maintai.train puis redémarrez l'API",
         )
     result = predictor.predict(reading.model_dump())
+    settings = get_settings()
     log_prediction(path=settings.predictions_log, reading=reading.model_dump(), result=result)
     return PredictionOut(**result)
 
