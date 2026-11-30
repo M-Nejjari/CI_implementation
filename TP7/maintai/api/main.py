@@ -21,11 +21,10 @@ stats = RequestStats()
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Le modèle est chargé une seule fois, au démarrage, et non à chaque requête
     try:
         state["predictor"] = Predictor.load(get_settings())
     except FileNotFoundError:
-        state["predictor"] = None  # l'API démarre quand même ; /health le signale
+        state["predictor"] = None 
     yield
     state.clear()
 
@@ -48,11 +47,18 @@ app.add_middleware(
 @app.middleware("http")
 async def log_requests(request: Request, call_next):
     """Chaque requête : une ligne dans le journal et un passage dans les compteurs."""
-    # TODO sprint 2 : mesurer la durée de call_next avec time.perf_counter(), en millisecondes,
-    #   l'ajouter aux compteurs (stats.record) et écrire la ligne « GET /health 200 0.7 ms » (logger.info)
+    start = time.perf_counter()
     response = await call_next(request)
-    return response
+    duration_ms = (time.perf_counter() - start) * 1000
 
+    logger.info(
+        "%s %s %d %.1f ms",
+        request.method,
+        request.url.path,
+        response.status_code,
+        duration_ms,
+    )
+    return response
 
 router = APIRouter(prefix="/v1", dependencies=[Depends(require_api_key)])
 
@@ -77,7 +83,7 @@ def predict(reading: SensorReading) -> PredictionOut:
             detail="Modèle non chargé : lancez python -m maintai.train puis redémarrez l'API",
         )
     result = predictor.predict(reading.model_dump())
-    # TODO sprint 2 : écrire le relevé et le résultat dans le journal (log_prediction, settings.predictions_log)
+    log_prediction(path=settings.predictions_log, reading=reading.model_dump(), result=result)
     return PredictionOut(**result)
 
 

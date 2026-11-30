@@ -11,12 +11,12 @@
 
 Où se trouve votre fichier `ci.yml` dans le dépôt (chemin complet depuis la racine) ?
 
-…
+il se situe a la racine
 
 Dernière ligne de `python -m pytest` après la mise en place :
 
 ```
-(collez ici)
+8 failed, 42 passed, 6 warnings in 16.52s
 ```
 
 ## 2. Sprint 1 : le fichier ci.yml
@@ -24,17 +24,71 @@ Dernière ligne de `python -m pytest` après la mise en place :
 Votre fichier `ci.yml` (les deux jobs) :
 
 ```yaml
-(collez ici)
+name: ci
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+defaults:
+  run:
+    working-directory: TP7          
+
+jobs:
+  test:
+    runs-on: ubuntu-latest             
+    steps:
+      - uses: actions/checkout@v5      
+      - uses: actions/setup-python@v6  
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: TP7/requirements.txt
+      
+      
+      - run : python -m pip install -r requirements.txt
+      - run : python -m pip install -e .
+      - run : ruff check ui
+      - run : python -m maintai.dataset 
+      - run : python -m maintai.train
+      - run : python -m pytest
+      - uses: actions/upload-artifact@v6  
+      
+        with:
+          name: maintai-modele
+          path: |
+            TP/TP7/models/
+            TP/TP7/data/sensors.csv
+
+  image:
+    needs : test
+    runs-on: ubuntu-latest
+    permissions :
+      contents : read
+      packages : write
+    steps:
+      - uses: actions/checkout@v5
+      - run: docker build -t maintai:ci .
+      - name: Publier l'image (tags v* seulement)
+        if : startsWith(github.ref, 'refs/tags/v')
+        run: |
+          IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/maintai:${GITHUB_REF_NAME}
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker tag maintai:ci "$IMAGE"
+          docker push "$IMAGE"
+          echo "Image publiée : $IMAGE"
 ```
 
 Le premier run de la pull request :
 
 | Question | Réponse |
 |---|---|
-| lien du run (onglet Actions) | |
-| durée | |
-| étape en échec | |
-| étapes et job « skipped » | |
+| lien du run (onglet Actions) | https://github.com/M-Nejjari/CI_implementation/actions/runs/46403529264/job/141795841991 |
+| durée | 1m 26s |
+| étape en échec | Pytest |
+| étapes et job « skipped » | image |
 | tests en échec (journal de l'étape rouge) | |
 
 **Piège.** Avec `ci.yml` resté dans `TP/TP7/.github/workflows/`, que montre l'onglet Actions ? Pourquoi ?
